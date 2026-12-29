@@ -7,14 +7,15 @@ import 'player.dart';
 
 class Enemy extends PositionComponent with HasGameRef {
   final Player target;
-  double speed = 40; // سرعت نرم‌تر
+  final bool isBoss;
+
+  double speed = 25;
   int maxHealth = 4;
   int health = 4;
   bool isDead = false;
   double _attackCooldown = 0;
   double _hitFlashTimer = 0;
 
-  // انیمیشن
   ui.Image? _idleSheet;
   ui.Image? _walkSheet;
   ui.Image? _punchSheet;
@@ -34,14 +35,24 @@ class Enemy extends PositionComponent with HasGameRef {
   static const double _hurtFrameTime = 0.15;
   static const double _deathFrameTime = 0.20;
 
-  // منطق تکثیر
   bool isClone = false;
   bool _hasCloned = false;
   double _cloneCooldown = 2.0;
-  double _reviveTimer = 0;
 
-  Enemy({required this.target})
-      : super(size: Vector2(70, 85), anchor: Anchor.bottomCenter);
+  Enemy({
+    required this.target,
+    this.isBoss = false,
+    int? maxHealth,
+  }) : super(size: Vector2(70, 85), anchor: Anchor.bottomCenter) {
+    if (maxHealth != null) {
+      this.maxHealth = maxHealth;
+      health = maxHealth;
+    }
+    if (isBoss) {
+      speed = 35;
+      _hasCloned = true; // رئیس تکثیر نمی‌شه
+    }
+  }
 
   @override
   Future<void> onLoad() async {
@@ -70,7 +81,6 @@ class Enemy extends PositionComponent with HasGameRef {
     if (_hitFlashTimer > 0) _hitFlashTimer -= dt;
     if (_stateTimer > 0) _stateTimer -= dt;
 
-    // تایمر تکثیر
     if (!isClone && !_hasCloned) {
       _cloneCooldown -= dt;
       if (_cloneCooldown <= 0) {
@@ -79,12 +89,10 @@ class Enemy extends PositionComponent with HasGameRef {
       }
     }
 
-    // حرکت به سمت بازیکن
     final dir = target.position - position;
     if (dir.length > 5) {
       position += dir.normalized() * speed * dt;
 
-      // تعیین جهت
       if (dir.y > 0.3) {
         _row = 0;
       } else if (dir.y < -0.3) {
@@ -106,7 +114,6 @@ class Enemy extends PositionComponent with HasGameRef {
       }
     }
 
-    // محدوده‌ی خاکی
     final b = Rect.fromLTWH(
       gameRef.size.x * 0.18,
       gameRef.size.y * 0.42,
@@ -116,17 +123,15 @@ class Enemy extends PositionComponent with HasGameRef {
     position.x = position.x.clamp(b.left, b.right);
     position.y = position.y.clamp(b.top, b.bottom);
 
-    // حمله به بازیکن
     if (position.distanceTo(target.position) < 45 && _attackCooldown <= 0) {
       _state = 'punch';
       _frame = 0;
       _frameTimer = 0;
       _stateTimer = 0.35;
       target.takeDamage(isClone ? 1 : 2);
-      _attackCooldown = 1.0;
+      _attackCooldown = 1.5;
     }
 
-    // پایان حالت‌های موقت
     if (_stateTimer <= 0 &&
         (_state == 'punch' || _state == 'hurt')) {
       _state = 'idle';
@@ -134,7 +139,6 @@ class Enemy extends PositionComponent with HasGameRef {
       _frameTimer = 0;
     }
 
-    // پیشرفت انیمیشن
     _frameTimer += dt;
     final frameTime = _frameTimeForState();
     if (_frameTimer >= frameTime) {
@@ -150,27 +154,30 @@ class Enemy extends PositionComponent with HasGameRef {
 
     final clones = <Enemy>[];
     const totalClones = 4;
-    final angles = [0.0, 1.57, 3.14, 4.71];
+    final b = Rect.fromLTWH(
+      gameRef.size.x * 0.18,
+      gameRef.size.y * 0.42,
+      gameRef.size.x * (0.82 - 0.18),
+      gameRef.size.y * (0.78 - 0.42),
+    );
 
     for (int i = 0; i < totalClones; i++) {
       final clone = Enemy(target: target);
       clone.isClone = true;
       clone.maxHealth = 1;
       clone.health = 1;
-      clone.speed = 50;
-      clone.position = position + Vector2(
-        math.cos(angles[i]) * 80,
-        math.sin(angles[i]) * 80,
-      );
-      final b = Rect.fromLTWH(
-        gameRef.size.x * 0.18,
-        gameRef.size.y * 0.42,
-        gameRef.size.x * (0.82 - 0.18),
-        gameRef.size.y * (0.78 - 0.42),
-      );
-      clone.position.x = clone.position.x.clamp(b.left, b.right);
-      clone.position.y = clone.position.y.clamp(b.top, b.bottom);
+      clone.speed = 35;
 
+      double x, y;
+      int attempts = 0;
+      do {
+        x = b.left + math.Random().nextDouble() * b.width;
+        y = b.top + math.Random().nextDouble() * b.height;
+        attempts++;
+      } while (attempts < 10 &&
+          clones.any((c) => (c.position - Vector2(x, y)).length < 90));
+
+      clone.position = Vector2(x, y);
       clones.add(clone);
       gameRef.add(clone);
     }
@@ -193,7 +200,7 @@ class Enemy extends PositionComponent with HasGameRef {
       lastClone._cloneCooldown = 3.0;
       lastClone.maxHealth = 4;
       lastClone.health = 4;
-      lastClone.speed = 40;
+      lastClone.speed = 25;
     } else if (aliveClones.length > 1) {
       Future.delayed(const Duration(seconds: 3), () {
         _checkRevive(aliveClones);
@@ -256,33 +263,33 @@ class Enemy extends PositionComponent with HasGameRef {
   void render(Canvas canvas) {
     if (isDead) return;
 
-    // اگه عکس داریم، عکس بکش
     final image = _imageForState();
     if (image != null) {
       final cols = _totalFramesForState();
       _drawFrame(canvas, image, _frame, _row, cols, 4);
     } else {
-      // fallback: مربع قرمز یا خاکستری
       final bodyColor = _hitFlashTimer > 0
           ? Colors.white
           : (isClone ? Colors.grey : Colors.red);
       canvas.drawRect(size.toRect(), Paint()..color = bodyColor);
     }
 
-    // نوار جان
-    final w = size.x;
-    const barHeight = 5.0;
-    const barTop = -10.0;
+    final w = size.x * 0.8;
+    const barHeight = 6.0;
+    final barTop = -size.y - 10;
+    final barLeft = (size.x - w) / 2;
 
     canvas.drawRect(
-      Rect.fromLTWH(0, barTop, w, barHeight),
+      Rect.fromLTWH(barLeft, barTop, w, barHeight),
       Paint()..color = Colors.black54,
     );
 
     final ratio = (health / maxHealth).clamp(0.0, 1.0);
     canvas.drawRect(
-      Rect.fromLTWH(0, barTop, w * ratio, barHeight),
-      Paint()..color = isClone ? Colors.grey : Colors.yellow,
+      Rect.fromLTWH(barLeft, barTop, w * ratio, barHeight),
+      Paint()..color = isBoss
+          ? Colors.red
+          : (isClone ? Colors.grey : Colors.yellow),
     );
   }
 
@@ -324,11 +331,14 @@ class Enemy extends PositionComponent with HasGameRef {
       _state = 'death';
       _frame = 0;
       _frameTimer = 0;
-      // بعد از ۰.۸ ثانیه حذف کن
       Future.delayed(const Duration(milliseconds: 800), () {
         isDead = true;
         try {
           (gameRef as dynamic).addScore(isClone ? 5 : 10);
+          if (isBoss) {
+            (gameRef as dynamic).storyBattleEnded = true;
+            (gameRef as dynamic).storyWin = true;
+          }
         } catch (_) {}
         removeFromParent();
       });
