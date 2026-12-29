@@ -5,12 +5,23 @@ import '../components/player.dart';
 import '../components/enemy.dart';
 
 class MyGame extends FlameGame {
+  final String areaImage;
+  final bool isStoryMode;
+
   late Player player;
   double _spawnTimer = 0;
   int score = 0;
   int coins = 0;
   int blueTickets = 0;
   bool isPaused = false;
+
+  bool storyBattleEnded = false;
+  bool storyWin = false;
+
+  MyGame({
+    this.areaImage = 'area_square.png',
+    this.isStoryMode = false,
+  });
 
   static const double _minXPercent = 0.18;
   static const double _maxXPercent = 0.82;
@@ -27,7 +38,7 @@ class MyGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     try {
-      final bgSprite = await loadSprite('arena_bg.png');
+      final bgSprite = await loadSprite(areaImage);
       add(SpriteComponent(
         sprite: bgSprite,
         size: size,
@@ -41,6 +52,17 @@ class MyGame extends FlameGame {
     player.position = Vector2(size.x * 0.5, size.y * 0.6);
     player.bounds = playableBounds;
     add(player);
+
+    if (isStoryMode) {
+      // اکبر با ۸ جان وسط میدون
+      final akbar = Enemy(
+        target: player,
+        isBoss: true,
+        maxHealth: 8,
+      );
+      akbar.position = Vector2(size.x * 0.5, size.y * 0.5);
+      add(akbar);
+    }
   }
 
   @override
@@ -48,10 +70,12 @@ class MyGame extends FlameGame {
     if (isPaused) return;
     super.update(dt);
 
-    _spawnTimer += dt;
-    if (_spawnTimer > 2.5) {
-      _spawnTimer = 0;
-      _spawnEnemy();
+    if (!isStoryMode) {
+      _spawnTimer += dt;
+      if (_spawnTimer > 2.5) {
+        _spawnTimer = 0;
+        _spawnEnemy();
+      }
     }
   }
 
