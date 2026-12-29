@@ -1,11 +1,19 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flame/game.dart';
 import '../game/my_game.dart';
 import '../ui/hud.dart';
-import 'settings_screen.dart';
+import 'story_result_screen.dart';
 
 class GameScreen extends StatefulWidget {
-  const GameScreen({super.key});
+  final String areaImage;
+  final bool isStoryMode;
+
+  const GameScreen({
+    super.key,
+    this.areaImage = 'area_square.png',
+    this.isStoryMode = false,
+  });
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -13,11 +21,37 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late MyGame game;
+  Timer? _storyTimer;
 
   @override
   void initState() {
     super.initState();
-    game = MyGame();
+    game = MyGame(
+      areaImage: widget.areaImage,
+      isStoryMode: widget.isStoryMode,
+    );
+
+    if (widget.isStoryMode) {
+      _storyTimer = Timer.periodic(
+        const Duration(milliseconds: 500),
+        (timer) {
+          if (game.storyBattleEnded && mounted) {
+            timer.cancel();
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => StoryResultScreen(win: game.storyWin),
+              ),
+            );
+          }
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _storyTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -27,8 +61,6 @@ class _GameScreenState extends State<GameScreen> {
         children: [
           GameWidget(game: game),
           Hud(game: game),
-
-          // دکمه پاز (استپ) بالا راست
           Positioned(
             top: 16,
             right: 16,
@@ -58,21 +90,6 @@ class _GameScreenState extends State<GameScreen> {
                         child: const Text(
                           'ادامه',
                           style: TextStyle(color: Colors.greenAccent),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          game.togglePause();
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute(
-                              builder: (_) => const SettingsScreen(),
-                            ),
-                          );
-                        },
-                        child: const Text(
-                          'تنظیمات',
-                          style: TextStyle(color: Colors.yellow),
                         ),
                       ),
                       TextButton(
